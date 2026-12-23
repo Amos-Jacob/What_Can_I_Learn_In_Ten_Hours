@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do not stroke the cat</title>
+
+<!-- STYLE: what things look like -->
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; touch-action: none; cursor: none;
+         background: #1d1a2f; color: #f3e9d2; font: 22px Georgia, serif; user-select: none; }
+  p    { text-align: center; margin-top: 40px; }
+
+  #cat, .portal { position: absolute; transition: all 0.35s; }
+  #cat      { width: min(210px, 34vw); z-index: 1; overflow: visible; }
+  #cat.gone { transition: none; opacity: 0; }
+  .portal   { width: 70px; height: 180px; border-radius: 50%;
+              background: radial-gradient(#1d1a2f 35%, #ff8a3d 60%, #ffd166);
+              box-shadow: 0 0 40px #ff8a3d; }
+
+  #hand     { position: absolute; left: -200px; z-index: 2; pointer-events: none; }
+  #hand div { font-size: 64px; line-height: 1; margin: -32px;
+              animation: stroke 0.8s ease-in-out infinite alternate; }
+  @keyframes stroke { from { transform: translateX(-12px) rotate(-10deg); }
+                      to   { transform: translateX(12px) rotate(8deg); } }
+</style>
+</head>
+
+<!-- CONTENT: what is on the page -->
+<body>
+  <p id="message">Go on. Stroke the cat.</p>
+  <div class="portal" id="entrance"></div>
+  <div class="portal" id="exit"></div>
+
+  <!-- The cat is a drawing made of circles, ovals and lines -->
+  <svg id="cat" viewBox="0 0 230 170">
+    <path d="M204 92 Q246 74 226 30" fill="none" stroke="#71809a" stroke-width="22" stroke-linecap="round"/>
+    <g fill="#66748d">
+      <rect x="78" y="122" width="26" height="40" rx="12"/><rect x="168" y="122" width="26" height="40" rx="12"/>
+    </g>
+    <ellipse cx="134" cy="84" rx="88" ry="68" fill="#8191ab"/>
+    <ellipse cx="132" cy="120" rx="68" ry="33" fill="#93a2ba"/>
+    <g fill="#7585a0">
+      <rect x="54" y="126" width="28" height="38" rx="13"/><rect x="144" y="126" width="28" height="38" rx="13"/>
+    </g>
+    <path d="M24 44 L28 10 L56 28 Z M108 44 L104 10 L76 28 Z" fill="#71809a" stroke="#71809a" stroke-width="6" stroke-linejoin="round"/>
+    <ellipse cx="66" cy="66" rx="54" ry="46" fill="#8b9bb5"/>
+    <g fill="#e8923a"><circle cx="45" cy="60" r="11"/><circle cx="87" cy="60" r="11"/></g>
+    <g fill="#1d1a2f"><circle cx="45" cy="60" r="6"/><circle cx="87" cy="60" r="6"/></g>
+    <ellipse cx="55" cy="84" rx="14" ry="11" fill="#a3b1c7"/><ellipse cx="77" cy="84" rx="14" ry="11" fill="#a3b1c7"/>
+    <path d="M60 74 H72 L66 81 Z" fill="#4d586d"/>
+    <path d="M40 84 L8 80 M40 89 L10 94 M92 84 L124 80 M92 89 L122 94" stroke="#dfe6f0" stroke-width="1.5"/>
+  </svg>
+
+  <div id="hand"><div>🫳</div></div>
+
+<!-- BEHAVIOUR: what happens when you do something -->
+<script>
+  // Safe to change by hand
+  const nervousness = Math.min(230, innerWidth / 3);   // how close you get before the cat runs
+  const words = ["Nearly.", "Too slow.", "It felt you thinking about it.", "Not today."];
+
+  const [cat, entrance, exit, message, hand] =
+    ["cat", "entrance", "exit", "message", "hand"].map(id => document.getElementById(id));
+
+  let spot = { x: innerWidth / 2, y: innerHeight / 2 };   // where the cat is
+  let mouse = { x: -9999, y: -9999 };                     // where your hand is
+  let running = false;
+
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  const between = (low, high) => low + Math.random() * (high - low);
+  const gap = place => Math.hypot(place.x - mouse.x, place.y - mouse.y);
+
+  // Put a thing at a spot. Size 0 is invisible, size 1 is full size.
+  function put(thing, place, size, facing = 1) {
+    thing.style.left = place.x + "px";
+    thing.style.top = place.y + "px";
+    thing.style.transform = `translate(-50%, -50%) scale(${size * facing}, ${size})`;
+  }
+
+  // Which way is away from the hand? 1 = right, -1 = left. Turn round if there is no room.
+  function wayOut(place) {
+    const away = mouse.x < place.x ? 1 : -1;
+    const end = place.x + away * 230;
+    return end < 0 || end > innerWidth ? -away : away;
+  }
+
+  // Think of eight random spots and keep the one furthest from the hand
+  function farSpot() {
+    const ideas = Array.from({ length: 8 }, () => (
+      { x: innerWidth * between(0.12, 0.88), y: innerHeight * between(0.25, 0.82) }));
+    return ideas.sort((a, b) => gap(b) - gap(a))[0];
+  }
+
+  async function escape() {
+    running = true;
+
+    // 1. Open a portal and run into it
+    let way = wayOut(spot);
+    const door = { x: spot.x + way * 150, y: spot.y };
+    put(entrance, door, 1);
+    put(cat, door, 0, -way);
+    await wait(350);
+    cat.classList.add("gone");
+    put(entrance, door, 0);
+    await wait(250);
+
+    // 2. Open a portal far away. If the hand gets there first, shut it and try again.
+    let out = farSpot();
+    put(exit, out, 1);
+    await wait(350);
+    while (gap(out) < nervousness * 1.3) {
+      put(exit, out, 0);
+      await wait(350);
+      out = farSpot();
+      put(exit, out, 1);
+      await wait(350);
+    }
+
+    // 3. Run out
+    way = wayOut(out);
+    put(cat, out, 0, -way);
+    cat.getBoundingClientRect();        // makes the browser notice the new spot first
+    cat.classList.remove("gone");
+    spot = { x: out.x + way * 130, y: out.y };
+    put(cat, spot, 1, -way);
+    message.textContent = words[Math.floor(Math.random() * words.length)];
+    await wait(350);
+    put(exit, out, 0);
+
+    running = false;
+    check();                            // is the hand already close again?
+  }
+
+  function check() {
+    // If the hand is about to touch the cat, it vanishes on the spot
+    const box = cat.getBoundingClientRect();
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (gap(middle) < cat.clientWidth * 0.65) cat.classList.add("gone");
+
+    if (gap(spot) < nervousness && !running) escape();
+  }
+
+  // Every time the cursor moves, move the hand and measure how far it is from the cat
+  addEventListener("pointermove", event => {
+    mouse = { x: event.clientX, y: event.clientY };
+    hand.style.left = mouse.x + "px";
+    hand.style.top = mouse.y + "px";
+    check();
+  });
+
+  // Starting positions
+  put(entrance, spot, 0);
+  put(exit, spot, 0);
+  put(cat, spot, 1);
+</script>
+</body>
+</html>
